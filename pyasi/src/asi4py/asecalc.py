@@ -20,11 +20,12 @@ class ASI_ASE_calculator(Calculator):
   implemented_properties = ['energy', 'free_energy', 'forces', 'charges', 'stress']
   supported_changes = {}
 
-  def __init__(self, lib_file_name, init_func, mpi_comm, atoms, work_dir='asi.temp', logfile='asi.log'):
+  def __init__(self, lib_file_name, init_func, mpi_comm, atoms, work_dir='asi.temp', logfile='asi.log', diabatic_state=0):
     Calculator.__init__(self)
     self.atoms = atoms.copy()
     self.asi = ASIlib(lib_file_name, init_func, mpi_comm, atoms, work_dir, logfile)
     self.asi.init()
+    self.asi.set_diabatic_state(diabatic_state)
     self.DM_init_callback = None
 
   def todict(self):
@@ -52,14 +53,16 @@ class ASI_ASE_calculator(Calculator):
       results = {}
       self.asi.run()
       results['free_energy'] = results['energy'] = self.asi.total_energy * hartree
+      results['diabatic_state'] = self.asi.diabatic_state
       
-      if 'forces' in properties:
-        if self.asi.total_forces is not None:
-          results['forces'] = self.asi.total_forces * (hartree / bohr)
+      # An ASI_run returns energy and forces together. Preserve every result
+      # supplied by the provider so an energy-first workflow can retrieve
+      # forces without launching a second electronic-structure calculation.
+      if self.asi.total_forces is not None:
+        results['forces'] = self.asi.total_forces * (hartree / bohr)
 
-      if 'stress' in properties:
-        if self.asi.stress is not None:
-          results['stress'] = self.asi.stress
+      if self.asi.stress is not None:
+        results['stress'] = self.asi.stress
 
       # Charges computation breaks total_energy on subsequent SCF calculations in AIMS:  results['charges'] = self.asi.atomic_charges
 

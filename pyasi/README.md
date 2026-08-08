@@ -15,6 +15,38 @@ ASI API is specified as a C header file [`asi.h`][1]. Codes implementing ASI API
 * [DFTB+](https://dftbplus.org/): [in separate branch](https://github.com/PavelStishenko/dftbplus/tree/api-dm-3). Milestone release: `22.2`.
 * [FHI-aims](https://fhi-aims.org/): in the main branch.
 
+The Python wrapper also recognizes the ABACUS implementation flavour (`3`).
+It uses the ASI 1.3+ matrix-descriptor and set/modify-Hamiltonian callbacks
+when those symbols are available, while retaining the legacy five-argument
+callback path for ASI 1.0/1.2 libraries.
+For ASI 1.3.11+ it also exposes `is_scf_converged`; `k_points` is available
+when the implementation exports `ASI_get_k_points`. The ABACUS provider bridge
+is a host-side extension and is not required by the standard Python wrapper.
+For ABACUS providers, call `ASIlib.set_diabatic_state(i)` (zero-based) before
+`run()` to evaluate one diabatic PES branch; energy and forces are returned
+through the existing `total_energy` and `total_forces` properties. Coupling
+and nonadiabatic-derivative quantities are intentionally outside this API.
+
+The ABACUS process-backed provider uses a synchronous SCF bridge: set
+`ABACUS_ASI_COMMAND`, use one MPI task and a real Gamma-LCAO `INPUT`, and leave
+the ASI state index at zero. FODFT charge localization is encoded independently
+in each fragment INPUT, not by changing the ASI state index. The wrapper accepts
+the provider's contiguous column-major matrices without requiring exported
+BLACS symbols. A registered initial-DM callback is consumed before ABACUS builds
+the first SCF potential. H/S export and modify/set-H callbacks execute after
+each Gamma-LCAO Hamiltonian assembly and before diagonalization; the resulting
+density matrix is exported before charge mixing. ASI matrix units remain
+Hartree while ABACUS converts its internal Rydberg Hamiltonian at the bridge.
+
+The bridge transports AO matrices, not derivatives of those matrices with
+respect to nuclear coordinates. An embedding energy can therefore be
+self-consistent while the ordinary ABACUS analytic force still omits the
+embedding-operator derivative. Use finite-difference embedded energies until a
+force/gradient callback is implemented.
+
+`scalapack4py` is optional for serial dense-matrix providers. Install the
+`asi4py[distributed]` extra when a provider returns BLACS descriptors.
+
 
 ## Building
 
@@ -46,5 +78,3 @@ To run tests go to `tests/testcases` and run `run_dftbp_tests.sh` or `run_aims_t
 See `tests/src` for examples of usage in native code.
 
 See `tests/python` for examples of usage in Python scripts.
-
-
